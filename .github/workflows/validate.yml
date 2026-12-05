@@ -16,12 +16,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: |
-          pip install coverage
+        run: pip install coverage
 
-      - name: Run fuzzer campaigns and report results
+      - name: Create validation script
         run: |
-          python3 << 'PY'
+          cat > /tmp/run_fuzz.py << 'ENDSCRIPT'
           import subprocess
           from pathlib import Path
 
@@ -79,7 +78,11 @@ jobs:
           print(f"PASSED: {passed}")
           print(f"FAILED: {failed}")
           print("=" * 30)
-          PY
+          ENDSCRIPT
+
+      - name: Run fuzzer campaigns and report results
+        run: python3 /tmp/run_fuzz.py
+
 
 
           print("=" * 30)
