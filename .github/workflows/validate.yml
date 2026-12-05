@@ -19,33 +19,13 @@ jobs:
         run: |
           pip install coverage
 
-      - name: Show repo layout
-        run: |
-          echo "=== Root ==="
-          ls -la
-          echo "=== src ==="
-          ls -la src 2>/dev/null || echo "no src/"
-          echo "=== programs ==="
-          ls -la .github/programs 2>/dev/null || ls -la programs 2>/dev/null || echo "no programs/"
-          echo "=== campaign_seeds ==="
-          ls -la campaign_seeds 2>/dev/null || echo "no campaign_seeds/"
-
       - name: Run fuzzer campaigns and report results
         run: |
           python3 << 'PY'
           import subprocess
-          import os
           from pathlib import Path
 
-          # Try common locations
-          fuzz_candidates = ["src/fuzz.py", "fuzz.py", "src/fuzzer.py"]
-          fuzz_script = None
-          for c in fuzz_candidates:
-              if Path(c).exists():
-                  fuzz_script = c
-                  break
-          print(f"Using fuzzer: {fuzz_script}")
-
+          fuzz_script = "fuzzer.py"
           PROGRAMS = [
               "program_01", "program_02", "program_03", "program_04",
               "program_05", "program_06", "program_07", "program_08"
@@ -57,30 +37,11 @@ jobs:
           failures = []
 
           for prog in PROGRAMS:
-              # Find program file
-              prog_candidates = [
-                  f".github/programs/{prog}.py",
-                  f"programs/{prog}.py",
-                  f".github/{prog}.py",
-              ]
-              prog_file = None
-              for c in prog_candidates:
-                  if Path(c).exists():
-                      prog_file = c
-                      break
+              prog_file = f"programs/{prog}.py"
+              seeds_dir = f"campaign_seeds/{prog}"
 
-              seeds_candidates = [
-                  f".github/campaign_seeds/{prog}",
-                  f"campaign_seeds/{prog}",
-              ]
-              seeds_dir = None
-              for c in seeds_candidates:
-                  if Path(c).exists():
-                      seeds_dir = c
-                      break
-
-              if not prog_file or not seeds_dir or not fuzz_script:
-                  print(f"[SKIP] {prog}: missing files (prog={prog_file}, seeds={seeds_dir})")
+              if not Path(prog_file).exists() or not Path(seeds_dir).exists():
+                  print(f"[SKIP] {prog}: missing files")
                   continue
 
               total += 1
@@ -89,18 +50,16 @@ jobs:
                   cmd = [
                       "python3", fuzz_script,
                       prog_file, seeds_dir,
-                      "--budget", "5000",   # shorter for CI
+                      "--budget", "8000",
                       "--seed", str(seed)
                   ]
                   try:
-                      r = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+                      r = subprocess.run(cmd, capture_output=True, text=True, timeout=100)
                       if r.returncode != 0:
                           all_ok = False
-                          err = (r.stderr or r.stdout or "unknown error").strip().splitlines()
-                          short = err[-1][:120] if err else "error"
+                          err_line = (r.stderr or r.stdout or "error").strip().splitlines()
+                          short = err_line[-1][:100] if err_line else "error"
                           failures.append(f"[FAIL] {prog} seed={seed}: {short}")
-                          print(f"[FAIL] {prog} seed={seed}")
-                          print("  STDERR:", r.stderr[:500] if r.stderr else "(none)")
                   except subprocess.TimeoutExpired:
                       all_ok = False
                       failures.append(f"[FAIL] {prog} seed={seed}: timeout")
@@ -119,6 +78,9 @@ jobs:
           print(f"TOTAL: {total}")
           print(f"PASSED: {passed}")
           print(f"FAILED: {failed}")
+          print("=" * 30)
+          PY
+
           print("=" * 30)
           PY
 
